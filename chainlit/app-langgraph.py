@@ -1,72 +1,59 @@
+﻿"""
+Chainlit Application con LangGraph Workflow
+Este archivo maneja solo la interfaz de usuario de Chainlit
+"""
+
 import os
 from dotenv import load_dotenv
-
-from typing import Literal
-
-from langchain_openai import AzureChatOpenAI
-
-from langchain.schema.runnable.config import RunnableConfig
-from langchain_core.messages import SystemMessage, HumanMessage
-
 from langchain_core.messages import HumanMessage
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.graph import END, START, StateGraph, MessagesState
-from langgraph.prebuilt import ToolNode
-
-from utilities import get_similar_sessions
-
+from langchain.schema.runnable.config import RunnableConfig
 import chainlit as cl
+
+# Importar el workflow desde el módulo separado
+from workflows.rag_workflow import rag_workflow
 
 load_dotenv()
 
-tools = [get_similar_sessions]
-model = AzureChatOpenAI(openai_api_version=os.environ["AZURE_OPENAI_API_VERSION"], azure_deployment=os.environ["AZURE_OPENAI_CHAT_DEPLOYMENT_NAME"])
-model = model.bind_tools(tools)
-
-def should_continue(state: MessagesState) -> Literal["tools", END]:
-    messages = state["messages"]
-    last_message = messages[-1]
-    # If the LLM makes a tool call, then we route to the "tools" node
-    if last_message.tool_calls:
-        return "tools"
-    # Otherwise, we stop (reply to the user)
-    return END
-
-def call_model(state: MessagesState):
-    messages = state["messages"]
-    response = model.invoke(messages)
-    # We return a list, because this will get added to the existing list
-    return {"messages": [response]}
-
-tool_node = ToolNode(tools=tools)
-
-workflow = StateGraph(MessagesState)
-
-workflow.add_node("agent", call_model)
-workflow.add_node("tools", tool_node)
-
-workflow.add_edge(START, "agent")
-
-workflow.add_conditional_edges("agent", should_continue)
-
-workflow.add_edge("tools", "agent")
-
-checkpointer = MemorySaver()
-
-graph = workflow.compile(checkpointer=checkpointer)
 
 @cl.on_message
 async def on_message(msg: cl.Message):
-    config = {"configurable": {"thread_id": cl.context.session.id}}
+    """
+    Maneja los mensajes del usuario usando el workflow de LangGraph
+    """
+    # Obtener el grafo y configuración
+    graph = rag_workflow.get_graph()
+    config = rag_workflow.create_config(cl.context.session.id)
+    
+    # Crear mensaje de respuesta
     final_answer = cl.Message(content="")
     
-    for msg, metadata in await cl.make_async(graph.stream)(
-        {"messages": [HumanMessage(content=msg.content)]}, 
-        stream_mode="messages", 
-        config=RunnableConfig(callbacks=[cl.LangchainCallbackHandler()], **config)
-        ):        
+    try:
+        # Ejecutar el workflow en modo streaming
+        async for msg, metadata in cl.make_async(graph.stream)(
+            {"messages": [HumanMessage(content=msg.content)]},
+            stream_mode="messages",
+            config=RunnableConfig(callbacks=[cl.LangchainCallbackHandler()], **config)
+        ):
+            # Solo mostrar mensajes del agente al usuario
             if metadata["langgraph_node"] == "agent":
                 await final_answer.stream_token(msg.content)
-
+                
+    except Exception as e:
+        # Manejar errores
+        error_msg = cl.Message(content=f"Error: {str(e)}")
+        await error_msg.send()
+        return
+    
+    # Enviar respuesta final
     await final_answer.send()
 
+
+@cl.on_chat_start
+async def on_chat_start():
+    """
+    Inicializa la sesión de chat
+    """
+    welcome_msg = cl.Message(
+        content="¡Hola! Soy tu asistente para buscar sesiones. ¿En qué puedo ayudarte?"
+    )
+    await welcome_msg.send()

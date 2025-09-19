@@ -1,0 +1,50 @@
+﻿name: Deploy RAG Solution
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  AZURE_LOCATION: East US
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Azure Developer CLI
+      uses: Azure/setup-azd@v0.1.0
+      
+    - name: Login to Azure
+      uses: azure/login@v1
+      with:
+        creds: ${{ secrets.AZURE_CREDENTIALS }}
+        
+    - name: Initialize Azure Developer CLI
+      run: azd init --force
+      
+    - name: Create environment
+      run: azd env new --environment-name ${{ github.run_number }} --location ${{ env.AZURE_LOCATION }} --no-prompt
+      
+    - name: Deploy infrastructure
+      run: azd infra up --environment-name ${{ github.run_number }}
+      
+    - name: Deploy applications
+      run: azd deploy --environment-name ${{ github.run_number }}
+      
+    - name: Run database deployment
+      run: |
+        cd database
+        dotnet run --environment-name ${{ github.run_number }}
+        
+    - name: Cleanup on failure
+      if: failure()
+      run: azd down --environment-name ${{ github.run_number }} --force
+      
+    - name: Cleanup on success
+      if: success()
+      run: azd down --environment-name ${{ github.run_number }} --force

@@ -1,4 +1,4 @@
-python-dotenv
+﻿python-dotenv
 
 pyodbc
 azure-identity
@@ -9,6 +9,8 @@ langchain-community
 langchain-sqlserver
 langgraph
 
+# CrewAI framework
+crewai
+crewai-tools
+
 chainlit
-
-

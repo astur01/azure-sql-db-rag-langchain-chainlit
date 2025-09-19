@@ -1,0 +1,26 @@
+﻿{
+  "name": "azure-sql-db-rag-langchain-chainlit",
+  "metadata": {
+    "description": "RAG solution using Azure SQL DB, Langchain and Chainlit",
+    "summary": "A complete RAG (Retrieval Augmented Generation) solution built with Azure SQL Database, Langchain, LangGraph, and Chainlit for conversational AI applications."
+  },
+  "services": {
+    "api": {
+      "project": "./azure-function",
+      "language": "python",
+      "host": "function"
+    },
+    "web": {
+      "project": "./chainlit",
+      "language": "python",
+      "host": "containerapp"
+    }
+  },
+  "infra": {
+    "provider": "bicep",
+    "path": "./infra"
+  },
+  "pipeline": {
+    "provider": "github"
+  }
+}
