@@ -404,3 +404,5 @@ FodyWeavers.xsd
 _lib/
 bin/
 obj/
+venv/
+.venv/
